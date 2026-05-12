@@ -1,0 +1,811 @@
+import { useState, useMemo } from "react";
+
+// ─── MACHINE DATA ────────────────────────────────────────────────────────────
+const MACHINES = {
+  containers: {
+    label: "Food Containers", color: "#C8753A", accent: "#F4A261", unit: "units",
+    sizes: [
+      { name: "250ml Soup Cup",    paperGSM: 250, blankWeightG: 13, costToMake: 1.35, sellPrice: 2.75,  unitsPerHour: 800 },
+      { name: "500ml Tub",         paperGSM: 300, blankWeightG: 20, costToMake: 1.75, sellPrice: 4.00,  unitsPerHour: 700 },
+      { name: "750ml Tub",         paperGSM: 300, blankWeightG: 26, costToMake: 2.20, sellPrice: 5.00,  unitsPerHour: 650 },
+      { name: "1000ml Tub",        paperGSM: 350, blankWeightG: 32, costToMake: 2.80, sellPrice: 6.25,  unitsPerHour: 600 },
+      { name: "1500ml Tub",        paperGSM: 350, blankWeightG: 41, costToMake: 3.50, sellPrice: 8.00,  unitsPerHour: 550 },
+      { name: "Small Takeout Box", paperGSM: 300, blankWeightG: 27, costToMake: 2.00, sellPrice: 4.50,  unitsPerHour: 650 },
+      { name: "Medium Takeout Box",paperGSM: 300, blankWeightG: 37, costToMake: 2.60, sellPrice: 5.75,  unitsPerHour: 600 },
+      { name: "Large Takeout Box", paperGSM: 350, blankWeightG: 51, costToMake: 3.50, sellPrice: 8.00,  unitsPerHour: 550 },
+      { name: "Burger Box",        paperGSM: 300, blankWeightG: 32, costToMake: 2.40, sellPrice: 5.50,  unitsPerHour: 620 },
+    ],
+    coatingType: "PE",
+  },
+  bags: {
+    label: "Paper Bags", color: "#2D6A4F", accent: "#52B788", unit: "units",
+    sizes: [
+      { name: "Small Delivery Bag",  paperGSM: 150, blankWeightG: 30, costToMake: 2.40, sellPrice: 5.25,  unitsPerHour: 500 },
+      { name: "Medium Delivery Bag", paperGSM: 150, blankWeightG: 45, costToMake: 4.00, sellPrice: 8.00,  unitsPerHour: 420 },
+      { name: "Large Delivery Bag",  paperGSM: 180, blankWeightG: 70, costToMake: 6.00, sellPrice: 12.50, unitsPerHour: 350 },
+      { name: "XL Delivery Bag",     paperGSM: 180, blankWeightG: 90, costToMake: 7.75, sellPrice: 16.00, unitsPerHour: 300 },
+      { name: "Small Carry Bag",     paperGSM: 120, blankWeightG: 27, costToMake: 2.00, sellPrice: 4.50,  unitsPerHour: 520 },
+      { name: "Medium Carry Bag",    paperGSM: 150, blankWeightG: 44, costToMake: 3.30, sellPrice: 7.00,  unitsPerHour: 430 },
+      { name: "Large Carry Bag",     paperGSM: 180, blankWeightG: 67, costToMake: 5.00, sellPrice: 10.50, unitsPerHour: 360 },
+      { name: "Premium Carry Bag",   paperGSM: 200, blankWeightG: 80, costToMake: 6.50, sellPrice: 14.50, unitsPerHour: 320 },
+    ],
+    coatingType: "PLA",
+  },
+  sacks: {
+    label: "Industrial Sacks", color: "#3D405B", accent: "#81B29A", unit: "units",
+    sizes: [
+      { name: "10kg Sack", blankWeightG: 160, costToMake: 11.50, sellPrice: 20.00, unitsPerHour: 220, hdpeGrams: 130, peGrams: 90  },
+      { name: "20kg Sack", blankWeightG: 200, costToMake: 20.00, sellPrice: 35.00, unitsPerHour: 180, hdpeGrams: 165, peGrams: 115 },
+      { name: "25kg Sack", blankWeightG: 250, costToMake: 24.63, sellPrice: 41.50, unitsPerHour: 160, hdpeGrams: 205, peGrams: 145 },
+      { name: "50kg Sack", blankWeightG: 380, costToMake: 44.00, sellPrice: 77.50, unitsPerHour: 110, hdpeGrams: 310, peGrams: 220 },
+    ],
+    coatingType: "PE liner",
+  },
+};
+
+// ─── PAPER MILL DATA (all in Lakhs ₹) ────────────────────────────────────────
+const MILL_CAPEX = [
+  { category: "Land & Site",       color: "#A0522D",
+    items: [
+      { name: "Land (8–12 acres, Patna outskirts)", min: 150, max: 300, note: "Own if possible; lease ~₹3–5L/yr otherwise" },
+      { name: "Site levelling & boundary wall",     min: 10,  max: 20  },
+      { name: "Internal roads & drainage",          min: 5,   max: 10  },
+    ]
+  },
+  { category: "Civil Construction", color: "#8B6914",
+    items: [
+      { name: "Main mill building (PEB shed, 10,000+ sq ft)", min: 80,  max: 130 },
+      { name: "Raw material godown",                          min: 20,  max: 35  },
+      { name: "Finished goods warehouse",                     min: 15,  max: 25  },
+      { name: "ETP (Effluent Treatment Plant) building",      min: 20,  max: 35  },
+      { name: "Boiler room & utilities building",             min: 15,  max: 25  },
+      { name: "Office + lab + security cabin",                min: 10,  max: 15  },
+      { name: "Firefighting infrastructure",                  min: 5,   max: 10  },
+    ]
+  },
+  { category: "Core Mill Machinery", color: "#6B5B2E",
+    items: [
+      { name: "Pulper (drum / hydra pulper)",                 min: 60,  max: 90,  note: "Breaks down bagasse/OCC into pulp slurry" },
+      { name: "Fourdrinier paper machine (wire section)",     min: 150, max: 220, note: "Heart of the mill — forms paper sheet from pulp" },
+      { name: "Press section (3-nip)",                        min: 40,  max: 60  },
+      { name: "Dryer section (steam heated cylinders)",       min: 60,  max: 90  },
+      { name: "Calendar / size press",                        min: 20,  max: 35  },
+      { name: "Pope reel / winder",                           min: 25,  max: 40  },
+      { name: "Slitter-rewinder machine",                     min: 20,  max: 30  },
+      { name: "Broke chest & stock preparation system",       min: 15,  max: 25  },
+    ]
+  },
+  { category: "Sack Bag Manufacturing Line", color: "#4A6741",
+    items: [
+      { name: "Multi-layer sack bag line (kraft + HDPE + PE)", min: 80, max: 110, note: "Dedicated for rice mills & flour mills" },
+      { name: "PP stitching / gusset machine",                 min: 10, max: 18  },
+      { name: "Inline flexo printer (2–4 colour)",             min: 15, max: 25  },
+    ]
+  },
+  { category: "Coating Lines", color: "#3A5F6A",
+    items: [
+      { name: "PE coating line (food-grade LDPE for containers)", min: 25, max: 40 },
+      { name: "PLA / aqueous coating line (for bags)",           min: 20, max: 30 },
+      { name: "Extrusion coating die + air knife set",           min: 10, max: 18 },
+    ]
+  },
+  { category: "Utilities & Infrastructure", color: "#4A3F6B",
+    items: [
+      { name: "Boiler (10–15 TPH, coal/biomass fired)",        min: 40,  max: 65,  note: "Steam for dryer section — single biggest utility" },
+      { name: "High-tension power connection (500+ kVA)",      min: 20,  max: 35  },
+      { name: "Generator / DG set (500 kVA backup)",           min: 25,  max: 40  },
+      { name: "Water supply (borewell × 2 + storage tank)",    min: 8,   max: 15  },
+      { name: "Water recycling / clarifier system",            min: 12,  max: 20  },
+      { name: "Compressed air system",                         min: 5,   max: 10  },
+      { name: "Electrical panels, cabling & transformers",     min: 15,  max: 25  },
+    ]
+  },
+  { category: "Licences & Compliance", color: "#5A3A3A",
+    items: [
+      { name: "Pollution Control Board NOC (Red category)",    min: 2,   max: 5,   note: "Apply 6–9 months before construction completes" },
+      { name: "Factory Act licence",                           min: 0.5, max: 1    },
+      { name: "Fire NOC & electrical clearance",               min: 0.5, max: 1    },
+      { name: "Water draw permit (groundwater authority)",     min: 0.3, max: 0.8  },
+      { name: "ETP commissioning certificate",                 min: 0.5, max: 1    },
+      { name: "FSSAI (food contact paper)",                    min: 0.1, max: 0.3  },
+      { name: "Bihar MSME / Udyam registration",               min: 0,   max: 0.1, note: "Free — just time" },
+      { name: "Legal, CA & consultant fees",                   min: 2,   max: 4    },
+    ]
+  },
+  { category: "Working Capital", color: "#3A4A5A",
+    items: [
+      { name: "3 months raw material stock (bagasse, OCC, chemicals)", min: 40, max: 60 },
+      { name: "3 months labour & utilities buffer",                     min: 30, max: 45 },
+      { name: "Finished goods & transit stock",                         min: 20, max: 30 },
+      { name: "Receivables float (net 30–45 day terms)",                min: 20, max: 30 },
+    ]
+  },
+];
+
+const MILL_OPEX_MONTHLY = [
+  { category: "Raw Materials (per 300 MT output)", color: "#A0522D",
+    items: [
+      { name: "Bagasse (from Bihar sugar mills)",          min: 3,   max: 9,   note: "~150 MT @ ₹1–3K/ton — nearly free advantage" },
+      { name: "Bamboo chips / OCC waste paper",            min: 24,  max: 36,  note: "~100 MT @ ₹8–12K/ton mixed" },
+      { name: "Caustic soda + bleaching chemicals",        min: 15,  max: 25   },
+      { name: "Coal / biomass for boiler",                 min: 24,  max: 36,  note: "~3 ton coal per ton paper ≈ 900 MT/month" },
+      { name: "PE granules (coating)",                     min: 8,   max: 12   },
+      { name: "PLA granules (eco coating)",                min: 6,   max: 10   },
+      { name: "Additives, starch, sizing chemicals",       min: 4,   max: 8    },
+    ]
+  },
+  { category: "Labour", color: "#4A6741",
+    items: [
+      { name: "Mill manager / plant head",         min: 0.8, max: 1.2, note: "Experienced paper industry hire — critical" },
+      { name: "Process engineers (2)",             min: 1.0, max: 1.6  },
+      { name: "Machine operators — skilled (8)",   min: 2.4, max: 3.2  },
+      { name: "Helpers / unskilled labour (15)",   min: 1.5, max: 2.25 },
+      { name: "QC / lab technician (2)",           min: 0.6, max: 1.0  },
+      { name: "Boiler operator + electrician (3)", min: 0.9, max: 1.2  },
+      { name: "Security + admin + driver (5)",     min: 0.75,max: 1.0  },
+    ]
+  },
+  { category: "Utilities", color: "#3A5F6A",
+    items: [
+      { name: "Electricity (HT connection, ~3–4 lakh units/month)", min: 24, max: 36, note: "Paper mills are power-intensive; negotiate HT rate" },
+      { name: "Water (borewell running cost + treatment)",           min: 2,  max: 4   },
+      { name: "Boiler fuel (already in RM above — coal)",           min: 0,  max: 0,  note: "Included in coal line above" },
+    ]
+  },
+  { category: "Machine Maintenance & AMC", color: "#6B5B2E",
+    items: [
+      { name: "Fourdrinier wire / felt replacement (consumable)",  min: 3,  max: 6,  note: "Wire lasts ~6 months; felt ~3 months — big recurring cost" },
+      { name: "Bearing, seal & mechanical spares",                 min: 2,  max: 4   },
+      { name: "Boiler tube inspection + cleaning",                 min: 1,  max: 2   },
+      { name: "Lubrication, hydraulics, conveyor parts",           min: 0.5,max: 1.5 },
+      { name: "ETP consumables (chemicals, media)",                min: 0.5,max: 1   },
+      { name: "Annual maintenance contracts (AMC)",                min: 1,  max: 2,  note: "Negotiate with machinery OEM at commissioning" },
+    ]
+  },
+  { category: "Logistics & Overheads", color: "#5A3A3A",
+    items: [
+      { name: "Inbound RM transport (bagasse, OCC pickup)",  min: 2,  max: 4   },
+      { name: "Outbound delivery to own units + customers",  min: 3,  max: 6   },
+      { name: "Insurance (plant + machinery + stock)",       min: 1,  max: 2   },
+      { name: "Bank loan EMI (₹14Cr @ 11%, 8 yrs)",         min: 21, max: 21, note: "~₹21L/month; fixed once loan is disbursed" },
+      { name: "Depreciation (machinery ~10%/yr of asset)",  min: 5,  max: 8,  note: "Non-cash but tax-relevant — ₹5–8L/month" },
+      { name: "Admin, telecom, misc overheads",             min: 1,  max: 2   },
+    ]
+  },
+];
+
+// ─── HELPERS ──────────────────────────────────────────────────────────────────
+const fmt = (n, decimals = 1) => {
+  if (n >= 1000) return `₹${(n / 100).toFixed(decimals)}Cr`;  // input in Lakhs
+  if (n >= 1)   return `₹${n.toFixed(decimals)}L`;
+  return `₹${(n * 100).toFixed(0)}K`;
+};
+const fmtCr = (n, decimals = 1) => `₹${(n / 100).toFixed(decimals)} Cr`;
+const fmtProd = (n, decimals = 1) => {
+  if (n >= 10000000) return `₹${(n / 10000000).toFixed(decimals)}Cr`;
+  if (n >= 100000)   return `₹${(n / 100000).toFixed(decimals)}L`;
+  if (n >= 1000)     return `₹${(n / 1000).toFixed(decimals)}K`;
+  return `₹${n.toFixed(0)}`;
+};
+const fmtKg = (kg) => kg >= 1000 ? `${(kg / 1000).toFixed(2)} MT` : `${kg.toFixed(1)} kg`;
+
+// ─── APP ──────────────────────────────────────────────────────────────────────
+export default function App() {
+  const [mainTab, setMainTab]   = useState("production");
+  const [millTab, setMillTab]   = useState("capex");
+
+  // Production state
+  const [shifts, setShifts]                 = useState(1);
+  const [machinesPerLine, setMachinesPerLine] = useState(1);
+  const [utilization, setUtilization]       = useState(60);
+  const [selectedSizes, setSelectedSizes]   = useState({ containers: 1, bags: 1, sacks: 2 });
+  const [activeLineTab, setActiveLineTab]   = useState("containers");
+
+  // Mill customisation sliders
+  const [millCapexMode, setMillCapexMode]   = useState("mid"); // min/mid/max
+  const [capexOverrides, setCapexOverrides] = useState({});    // categoryIndex -> custom Lakh value
+
+  const hoursPerDay    = shifts === 1 ? 8 : shifts === 2 ? 16 : 24;
+  const effectiveHours = hoursPerDay * (utilization / 100);
+
+  // ── Production calc ──────────────────────────────────────────────────────
+  const prodCalc = useMemo(() => {
+    const results = {};
+    let totalRevDay = 0, totalCostDay = 0;
+    let totalPaperDay = 0, totalPLADay = 0, totalPEDay = 0, totalHDPEDay = 0, totalPELinerDay = 0;
+
+    for (const [key, line] of Object.entries(MACHINES)) {
+      const size          = line.sizes[selectedSizes[key]];
+      const unitsPerHour  = size.unitsPerHour * machinesPerLine;
+      const unitsDay      = Math.floor(unitsPerHour * effectiveHours);
+      const unitsMonth    = unitsDay * 26;
+      const revenueDay    = unitsDay * size.sellPrice;
+      const costDay       = unitsDay * size.costToMake;
+      const profitDay     = revenueDay - costDay;
+      const margin        = revenueDay > 0 ? ((profitDay / revenueDay) * 100).toFixed(0) : 0;
+      const paperKgDay    = (unitsDay * size.blankWeightG) / 1000;
+      let coatingKgDay    = 0;
+
+      if (key === "bags")        { coatingKgDay = (unitsDay * 4) / 1000; totalPLADay += coatingKgDay; }
+      else if (key === "containers") { coatingKgDay = (unitsDay * 3) / 1000; totalPEDay += coatingKgDay; }
+      else if (key === "sacks")  {
+        const hd = (unitsDay * size.hdpeGrams) / 1000;
+        const pe = (unitsDay * size.peGrams)   / 1000;
+        totalHDPEDay += hd; totalPELinerDay += pe; coatingKgDay = hd + pe;
+      }
+      totalPaperDay += paperKgDay; totalRevDay += revenueDay; totalCostDay += costDay;
+      results[key] = { size, unitsDay, unitsMonth, revenueDay, costDay, profitDay, margin, paperKgDay, coatingKgDay };
+    }
+    return {
+      lines: results, totalRevDay, totalCostDay,
+      totalProfitDay: totalRevDay - totalCostDay,
+      totalRevMonth:  totalRevDay * 26,
+      totalProfitMonth: (totalRevDay - totalCostDay) * 26,
+      totalPaperDay, totalPaperMonth: totalPaperDay * 26,
+      totalPLADay, totalPEDay, totalHDPEDay, totalPELinerDay,
+    };
+  }, [shifts, machinesPerLine, utilization, selectedSizes, effectiveHours]);
+
+  // ── Mill capex calc ──────────────────────────────────────────────────────
+  const millCalc = useMemo(() => {
+    const factor = millCapexMode === "min" ? 0 : millCapexMode === "max" ? 1 : 0.5;
+    let totalCapex = 0;
+    const cats = MILL_CAPEX.map((cat, ci) => {
+      const catTotal = cat.items.reduce((s, item) => s + item.min + (item.max - item.min) * factor, 0);
+      const override = capexOverrides[ci];
+      const used = override !== undefined ? override : catTotal;
+      totalCapex += used;
+      return { ...cat, computed: catTotal, used };
+    });
+    return { cats, totalCapex };
+  }, [millCapexMode, capexOverrides]);
+
+  const millOpexCalc = useMemo(() => {
+    const factor = millCapexMode === "min" ? 0 : millCapexMode === "max" ? 1 : 0.5;
+    let totalOpex = 0;
+    const cats = MILL_OPEX_MONTHLY.map(cat => {
+      const catTotal = cat.items.reduce((s, item) => s + item.min + (item.max - item.min) * factor, 0);
+      totalOpex += catTotal;
+      return { ...cat, computed: catTotal };
+    });
+    // Revenue streams
+    const ownSaving = 250000 * 0.20 * 26 / 100000; // ₹L: 150 ton/month saved @ ₹20K/ton vs buying
+    const sackRev   = 100 * 25000 / 100000;         // 100 ton × ₹25K/ton avg = 25L
+    const openMktRev= 50  * 20000 / 100000;         // 50 ton × ₹20K/ton
+    const totalRev  = ownSaving + sackRev + openMktRev;
+    const netProfit = totalRev - totalOpex + ownSaving; // ownSaving is a cost-saving, not cash in
+
+    // Proper: revenue from sacks + open mkt minus all opex (ownSaving is cost reduction counted separately)
+    const cashRev   = sackRev + openMktRev;
+    const cashProfit= cashRev - totalOpex;
+    return { cats, totalOpex, ownSaving, sackRev, openMktRev, cashRev, cashProfit };
+  }, [millCapexMode]);
+
+  const line       = MACHINES[activeLineTab];
+  const lineResult = prodCalc.lines[activeLineTab];
+
+  // ── Styles ────────────────────────────────────────────────────────────────
+  const S = {
+    card: { background: "#1A1810", border: "1px solid #3A3020", borderRadius: 8, padding: "20px 24px" },
+    subCard: { background: "#251E12", border: "1px solid #3A3020", borderRadius: 5, padding: "12px 14px" },
+    label: { fontSize: 10, letterSpacing: 2.5, textTransform: "uppercase", color: "#9A8A72", marginBottom: 6, display: "block" },
+    accent: (c) => ({ color: c, fontWeight: 700 }),
+  };
+
+  const mainTabs = [
+    { key: "production", label: "⚙ Production & RM" },
+    { key: "mill",       label: "🏭 Paper Mill" },
+  ];
+
+  return (
+    <div style={{ minHeight: "100vh", background: "#0F0E0A", color: "#E8E0D0", fontFamily: "Georgia, serif" }}>
+
+      {/* ── HEADER ── */}
+      <div style={{ background: "linear-gradient(135deg, #1A1208, #2A1F0A, #1A1208)", borderBottom: "2px solid #C8753A", padding: "24px 32px 18px" }}>
+        <div style={{ maxWidth: 980, margin: "0 auto" }}>
+          <div style={{ fontSize: 10, letterSpacing: 4, color: "#C8753A", textTransform: "uppercase", marginBottom: 5 }}>Patna · Bihar · Phase 1 → 3</div>
+          <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, color: "#F4E4C1" }}>Kraft Packaging — Business Calculator</h1>
+          <div style={{ fontSize: 12, color: "#6A5A42", marginTop: 3 }}>Production Capacity · Raw Materials · Paper Mill Investment</div>
+        </div>
+      </div>
+
+      <div style={{ maxWidth: 980, margin: "0 auto", padding: "24px 32px" }}>
+
+        {/* ── MAIN TAB BAR ── */}
+        <div style={{ display: "flex", gap: 4, marginBottom: 24, borderBottom: "2px solid #3A3020", paddingBottom: 0 }}>
+          {mainTabs.map(t => (
+            <button key={t.key} onClick={() => setMainTab(t.key)} style={{
+              padding: "11px 28px", fontSize: 13, fontFamily: "Georgia, serif", cursor: "pointer",
+              background: mainTab === t.key ? "#C8753A" : "transparent",
+              color:      mainTab === t.key ? "#fff"    : "#9A8A72",
+              border: "1px solid " + (mainTab === t.key ? "#C8753A" : "transparent"),
+              borderBottom: "none", borderRadius: "6px 6px 0 0",
+              fontWeight: mainTab === t.key ? 700 : 400, transition: "all 0.2s",
+            }}>{t.label}</button>
+          ))}
+        </div>
+
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {/* PRODUCTION TAB                                                    */}
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {mainTab === "production" && (<>
+
+          {/* Controls */}
+          <div style={{ ...S.card, marginBottom: 20, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 24 }}>
+            {/* Shifts */}
+            <div>
+              <span style={S.label}>Shifts / Day</span>
+              <div style={{ display: "flex", gap: 8 }}>
+                {[{v:1,l:"8 hrs"},{v:2,l:"16 hrs"},{v:3,l:"24 hrs"}].map(s => (
+                  <button key={s.v} onClick={() => setShifts(s.v)} style={{
+                    flex:1, padding:"10px 0", cursor:"pointer", fontSize:13, fontFamily:"Georgia,serif",
+                    background: shifts===s.v ? "#C8753A":"#251E12",
+                    color:      shifts===s.v ? "#fff":"#9A8A72",
+                    border: "1px solid " + (shifts===s.v ? "#C8753A":"#3A3020"),
+                    borderRadius:5, fontWeight: shifts===s.v ? 700:400, transition:"all .2s",
+                  }}>{s.v}× <span style={{fontSize:10}}>{s.l}</span></button>
+                ))}
+              </div>
+            </div>
+            {/* Machines */}
+            <div>
+              <span style={S.label}>Machines / Line</span>
+              <div style={{ display: "flex", gap: 8 }}>
+                {[1,2].map(m => (
+                  <button key={m} onClick={() => setMachinesPerLine(m)} style={{
+                    flex:1, padding:"10px 0", cursor:"pointer", fontSize:13, fontFamily:"Georgia,serif",
+                    background: machinesPerLine===m ? "#C8753A":"#251E12",
+                    color:      machinesPerLine===m ? "#fff":"#9A8A72",
+                    border: "1px solid " + (machinesPerLine===m ? "#C8753A":"#3A3020"),
+                    borderRadius:5, fontWeight: machinesPerLine===m ? 700:400, transition:"all .2s",
+                  }}>{m} {m===1?"machine":"machines"}</button>
+                ))}
+              </div>
+            </div>
+            {/* Utilization */}
+            <div>
+              <span style={S.label}>Utilization: {utilization}%</span>
+              <input type="range" min={30} max={100} step={5} value={utilization}
+                onChange={e => setUtilization(+e.target.value)}
+                style={{ width:"100%", accentColor:"#C8753A", cursor:"pointer", marginTop:6 }}/>
+              <div style={{display:"flex",justifyContent:"space-between",fontSize:10,color:"#6A5A42",marginTop:4}}>
+                <span>30% startup</span><span>70% normal</span><span>100% max</span>
+              </div>
+            </div>
+          </div>
+
+          {/* KPI row */}
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:12, marginBottom:20 }}>
+            {[
+              {label:"Revenue / Day",  value:fmtProd(prodCalc.totalRevDay),    sub:fmtProd(prodCalc.totalRevMonth)+" / mo"},
+              {label:"Profit / Day",   value:fmtProd(prodCalc.totalProfitDay), sub:fmtProd(prodCalc.totalProfitMonth)+" / mo"},
+              {label:"Gross Margin",   value:prodCalc.totalRevDay>0?((prodCalc.totalProfitDay/prodCalc.totalRevDay)*100).toFixed(0)+"%":"—", sub:"all 3 lines"},
+              {label:"Paper / Day",    value:fmtKg(prodCalc.totalPaperDay),    sub:fmtKg(prodCalc.totalPaperMonth)+" / mo"},
+            ].map((k,i) => (
+              <div key={i} style={{...S.card, borderTop:"2px solid #C8753A", padding:"14px 16px"}}>
+                <div style={{...S.label, marginBottom:4}}>{k.label}</div>
+                <div style={{fontSize:20,fontWeight:700,color:"#F4E4C1"}}>{k.value}</div>
+                <div style={{fontSize:11,color:"#6A5A42",marginTop:2}}>{k.sub}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Line tabs */}
+          <div style={{display:"flex",gap:4,marginBottom:0}}>
+            {Object.entries(MACHINES).map(([key,m]) => (
+              <button key={key} onClick={()=>setActiveLineTab(key)} style={{
+                padding:"9px 18px", cursor:"pointer", fontSize:13, fontFamily:"Georgia,serif",
+                background: activeLineTab===key ? m.color:"#1A1810",
+                color:      activeLineTab===key ? "#fff":"#9A8A72",
+                border: "1px solid " + (activeLineTab===key ? m.color:"#3A3020"),
+                borderBottom: activeLineTab===key ? "1px solid "+m.color : "1px solid #3A3020",
+                borderRadius:"6px 6px 0 0", fontWeight: activeLineTab===key?700:400,
+                position:"relative", zIndex: activeLineTab===key?1:0, marginBottom: activeLineTab===key?-1:0,
+                transition:"all .2s",
+              }}>{m.label}</button>
+            ))}
+          </div>
+
+          {/* Line detail */}
+          <div style={{...S.card, border:`1px solid ${line.color}`, borderRadius:"0 6px 6px 6px", marginBottom:20}}>
+            <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:24}}>
+
+              {/* Size selector */}
+              <div>
+                <span style={{...S.label, color:line.color}}>Select Size to Run</span>
+                <div style={{display:"flex",flexDirection:"column",gap:5}}>
+                  {line.sizes.map((s,i) => (
+                    <button key={i} onClick={()=>setSelectedSizes(p=>({...p,[activeLineTab]:i}))} style={{
+                      display:"flex", justifyContent:"space-between", alignItems:"center",
+                      padding:"9px 13px", cursor:"pointer", fontSize:13, fontFamily:"Georgia,serif",
+                      background: selectedSizes[activeLineTab]===i ? line.color+"22":"#251E12",
+                      color:      selectedSizes[activeLineTab]===i ? "#F4E4C1":"#9A8A72",
+                      border: "1px solid " + (selectedSizes[activeLineTab]===i ? line.color:"#3A3020"),
+                      borderRadius:5, textAlign:"left", transition:"all .15s",
+                    }}>
+                      <span>{s.name}</span>
+                      <span style={{fontSize:11,color:line.accent}}>₹{s.sellPrice.toFixed(2)}/unit</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Right: output + RM */}
+              <div>
+                <span style={{...S.label, color:line.color}}>Output — {lineResult.size.name}</span>
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:14}}>
+                  {[
+                    {label:"Units / Day",    value:lineResult.unitsDay.toLocaleString()},
+                    {label:"Units / Month",  value:lineResult.unitsMonth.toLocaleString()},
+                    {label:"Revenue / Day",  value:fmtProd(lineResult.revenueDay)},
+                    {label:"Revenue / Month",value:fmtProd(lineResult.revenueDay*26)},
+                    {label:"Profit / Day",   value:fmtProd(lineResult.profitDay)},
+                    {label:"Gross Margin",   value:lineResult.margin+"%"},
+                  ].map((k,i) => (
+                    <div key={i} style={{...S.subCard}}>
+                      <div style={{fontSize:9,color:"#6A5A42",textTransform:"uppercase",letterSpacing:1,marginBottom:2}}>{k.label}</div>
+                      <div style={{fontSize:15,fontWeight:700,color:line.accent}}>{k.value}</div>
+                    </div>
+                  ))}
+                </div>
+                {/* RM */}
+                <div style={{...S.subCard}}>
+                  <div style={{...S.label}}>Raw Material / Day</div>
+                  <div style={{fontSize:13,color:"#C8B89A",lineHeight:2.1}}>
+                    <div style={{display:"flex",justifyContent:"space-between"}}>
+                      <span>Kraft Paper ({lineResult.size.paperGSM||"—"} GSM)</span>
+                      <span style={{color:line.accent,fontWeight:700}}>{fmtKg(lineResult.paperKgDay)}</span>
+                    </div>
+                    {activeLineTab==="containers" && <div style={{display:"flex",justifyContent:"space-between"}}>
+                      <span>PE Coating (LDPE food grade)</span>
+                      <span style={{color:line.accent,fontWeight:700}}>{fmtKg(lineResult.coatingKgDay)}</span>
+                    </div>}
+                    {activeLineTab==="bags" && <div style={{display:"flex",justifyContent:"space-between"}}>
+                      <span>PLA Coating</span>
+                      <span style={{color:line.accent,fontWeight:700}}>{fmtKg(lineResult.coatingKgDay)}</span>
+                    </div>}
+                    {activeLineTab==="sacks" && (()=>{
+                      const s=line.sizes[selectedSizes.sacks];
+                      const hd=(lineResult.unitsDay*s.hdpeGrams)/1000;
+                      const pe=(lineResult.unitsDay*s.peGrams)/1000;
+                      return(<>
+                        <div style={{display:"flex",justifyContent:"space-between"}}>
+                          <span>HDPE Woven (middle layer)</span>
+                          <span style={{color:line.accent,fontWeight:700}}>{fmtKg(hd)}</span>
+                        </div>
+                        <div style={{display:"flex",justifyContent:"space-between"}}>
+                          <span>PE Liner Film (inner layer)</span>
+                          <span style={{color:line.accent,fontWeight:700}}>{fmtKg(pe)}</span>
+                        </div>
+                      </>);
+                    })()}
+                    <div style={{display:"flex",justifyContent:"space-between",borderTop:"1px solid #3A3020",paddingTop:5,marginTop:2}}>
+                      <span style={{color:"#9A8A72"}}>Monthly (26 days)</span>
+                      <span style={{color:"#F4E4C1",fontWeight:700}}>{fmtKg(lineResult.paperKgDay*26)} paper</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* All-lines RM summary */}
+          <div style={{...S.card, marginBottom:16}}>
+            <div style={{...S.label, color:"#C8753A", fontSize:11, letterSpacing:3, marginBottom:14}}>Raw Material Summary — All 3 Lines Combined</div>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:10}}>
+              {[
+                {label:"Kraft Paper",        day:prodCalc.totalPaperDay,   month:prodCalc.totalPaperMonth,     cost:43,  color:"#C8753A"},
+                {label:"PE Coating (containers)", day:prodCalc.totalPEDay, month:prodCalc.totalPEDay*26,       cost:100, color:"#E07A5F"},
+                {label:"PLA Coating (bags)", day:prodCalc.totalPLADay,     month:prodCalc.totalPLADay*26,      cost:160, color:"#52B788"},
+                {label:"HDPE Woven (sacks)", day:prodCalc.totalHDPEDay,    month:prodCalc.totalHDPEDay*26,     cost:90,  color:"#81B29A"},
+                {label:"PE Liner (sacks)",   day:prodCalc.totalPELinerDay, month:prodCalc.totalPELinerDay*26,  cost:100, color:"#6D8B74"},
+                {
+                  label:"Est. RM Cost / Day", isRupees:true, color:"#F4A261",
+                  day:   prodCalc.totalPaperDay*43 + prodCalc.totalPEDay*100 + prodCalc.totalPLADay*160 + prodCalc.totalHDPEDay*90 + prodCalc.totalPELinerDay*100,
+                  month:(prodCalc.totalPaperDay*43 + prodCalc.totalPEDay*100 + prodCalc.totalPLADay*160 + prodCalc.totalHDPEDay*90 + prodCalc.totalPELinerDay*100)*26,
+                },
+              ].map((item,i) => (
+                <div key={i} style={{...S.subCard, borderLeft:`3px solid ${item.color}`}}>
+                  <div style={{fontSize:9,color:"#6A5A42",textTransform:"uppercase",letterSpacing:1,marginBottom:5}}>{item.label}</div>
+                  {item.isRupees ? <>
+                    <div style={{fontSize:15,fontWeight:700,color:item.color}}>{fmtProd(item.day)}</div>
+                    <div style={{fontSize:11,color:"#6A5A42",marginTop:2}}>{fmtProd(item.month)} / month</div>
+                  </> : <>
+                    <div style={{fontSize:15,fontWeight:700,color:item.color}}>{fmtKg(item.day)} / day</div>
+                    <div style={{fontSize:11,color:"#6A5A42",marginTop:2}}>{fmtKg(item.month)} / month</div>
+                    <div style={{fontSize:10,color:"#6A5A42",marginTop:1}}>~₹{item.cost}/kg → {fmtProd(item.day*item.cost)}/day</div>
+                  </>}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div style={{...S.card, borderLeft:"3px solid #C8753A", fontSize:13, color:"#9A8A72", lineHeight:1.7}}>
+            <span style={{color:"#C8753A",fontWeight:700}}>Current setup: </span>
+            {shifts} shift{shifts>1?"s":""} ({hoursPerDay} hrs/day) · {machinesPerLine} machine{machinesPerLine>1?"s":""}/line · {utilization}% utilization = {effectiveHours.toFixed(1)} effective hrs/day.
+            {" "}Figures assume 26 working days/month. Break-even typically hits Month 4–5 at 40%+ utilization on a single shift.
+          </div>
+        </>)}
+
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {/* PAPER MILL TAB                                                    */}
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {mainTab === "mill" && (<>
+
+          {/* Mill header KPIs */}
+          <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:12,marginBottom:20}}>
+            {[
+              {label:"Total Capex",        value:fmt(millCalc.totalCapex),        sub:`${fmtCr(millCalc.totalCapex)} crore`, color:"#E07A5F"},
+              {label:"Monthly Opex",       value:fmt(millOpexCalc.totalOpex),     sub:"at 300 TPM output",                   color:"#F4A261"},
+              {label:"Sack + Market Rev",  value:fmt(millOpexCalc.cashRev),       sub:"cash revenue / month",                color:"#52B788"},
+              {label:"RM Saving (own use)",value:fmt(millOpexCalc.ownSaving),     sub:"vs buying paper externally",          color:"#81B29A"},
+            ].map((k,i)=>(
+              <div key={i} style={{...S.card, borderTop:`2px solid ${k.color}`, padding:"14px 16px"}}>
+                <div style={{...S.label, marginBottom:4}}>{k.label}</div>
+                <div style={{fontSize:20,fontWeight:700,color:k.color}}>{k.value}</div>
+                <div style={{fontSize:11,color:"#6A5A42",marginTop:2}}>{k.sub}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Scenario toggle */}
+          <div style={{display:"flex",gap:8,marginBottom:20,alignItems:"center"}}>
+            <span style={{...S.label, marginBottom:0, marginRight:8}}>Cost Scenario:</span>
+            {[{v:"min",l:"Optimistic (min costs)"},{v:"mid",l:"Realistic (mid)"},{v:"max",l:"Conservative (max)"}].map(s=>(
+              <button key={s.v} onClick={()=>{ setMillCapexMode(s.v); setCapexOverrides({}); }} style={{
+                padding:"8px 16px", fontSize:12, fontFamily:"Georgia,serif", cursor:"pointer",
+                background: millCapexMode===s.v ? "#C8753A":"#251E12",
+                color:      millCapexMode===s.v ? "#fff":"#9A8A72",
+                border:"1px solid "+(millCapexMode===s.v?"#C8753A":"#3A3020"),
+                borderRadius:5, fontWeight: millCapexMode===s.v?700:400, transition:"all .2s",
+              }}>{s.l}</button>
+            ))}
+          </div>
+
+          {/* Mill sub-tabs */}
+          <div style={{display:"flex",gap:4,marginBottom:0}}>
+            {[{key:"capex",label:"Capital Investment (One-time)"},{key:"opex",label:"Monthly Running Costs"},{key:"revenue",label:"Revenue & Payback"}].map(t=>(
+              <button key={t.key} onClick={()=>setMillTab(t.key)} style={{
+                padding:"9px 18px", cursor:"pointer", fontSize:12, fontFamily:"Georgia,serif",
+                background: millTab===t.key?"#6B3A1F":"#1A1810",
+                color:      millTab===t.key?"#F4E4C1":"#9A8A72",
+                border:"1px solid "+(millTab===t.key?"#C8753A":"#3A3020"),
+                borderBottom: millTab===t.key?"1px solid #6B3A1F":"1px solid #3A3020",
+                borderRadius:"6px 6px 0 0", fontWeight: millTab===t.key?700:400,
+                position:"relative", zIndex: millTab===t.key?1:0, marginBottom: millTab===t.key?-1:0,
+                transition:"all .2s",
+              }}>{t.label}</button>
+            ))}
+          </div>
+
+          {/* ── CAPEX ── */}
+          {millTab==="capex" && (
+            <div style={{...S.card, border:"1px solid #C8753A", borderRadius:"0 6px 6px 6px"}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",marginBottom:18}}>
+                <span style={{...S.label, color:"#C8753A", fontSize:11, letterSpacing:3}}>300 TPM Paper Mill — Capital Investment Breakdown</span>
+                <span style={{fontSize:18,fontWeight:700,color:"#F4A261"}}>Total: {fmt(millCalc.totalCapex)} &nbsp;<span style={{fontSize:12,color:"#9A8A72"}}>({fmtCr(millCalc.totalCapex)} Cr)</span></span>
+              </div>
+
+              {millCalc.cats.map((cat, ci)=>{
+                const factor = millCapexMode==="min"?0:millCapexMode==="max"?1:0.5;
+                return (
+                  <div key={ci} style={{marginBottom:18}}>
+                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",
+                      background:cat.color+"22", border:`1px solid ${cat.color}44`,
+                      borderRadius:"6px 6px 0 0", padding:"10px 14px",
+                    }}>
+                      <span style={{fontWeight:700,color:"#F4E4C1",fontSize:14}}>{cat.category}</span>
+                      <span style={{fontWeight:700,color:cat.color,fontSize:16}}>{fmt(cat.used)}</span>
+                    </div>
+                    <div style={{border:`1px solid ${cat.color}33`,borderTop:"none",borderRadius:"0 0 6px 6px",overflow:"hidden"}}>
+                      {cat.items.map((item,ii)=>{
+                        const val = item.min + (item.max - item.min) * factor;
+                        const pct = millCalc.totalCapex > 0 ? (val / millCalc.totalCapex * 100).toFixed(1) : 0;
+                        return (
+                          <div key={ii} style={{
+                            display:"grid", gridTemplateColumns:"1fr auto auto",
+                            gap:12, alignItems:"center",
+                            padding:"9px 14px", fontSize:13,
+                            background: ii%2===0?"#1A1810":"#1E1C12",
+                            borderBottom: ii<cat.items.length-1?"1px solid #2A2418":"none",
+                          }}>
+                            <div>
+                              <div style={{color:"#C8B89A"}}>{item.name}</div>
+                              {item.note && <div style={{fontSize:10,color:"#6A5A42",marginTop:2}}>{item.note}</div>}
+                            </div>
+                            <div style={{textAlign:"right",minWidth:90}}>
+                              <div style={{color:"#9A8A72",fontSize:11}}>₹{item.min}L – ₹{item.max}L</div>
+                              <div style={{fontWeight:700,color:cat.color}}>{fmt(val)}</div>
+                            </div>
+                            <div style={{minWidth:36,textAlign:"right"}}>
+                              <div style={{fontSize:10,color:"#6A5A42"}}>{pct}%</div>
+                              <div style={{height:3,background:cat.color,width:`${Math.max(pct*2,4)}px`,marginLeft:"auto",borderRadius:2,marginTop:3}}/>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Funding structure */}
+              <div style={{...S.subCard, marginTop:8, borderLeft:"3px solid #C8753A"}}>
+                <div style={{...S.label, color:"#C8753A"}}>Suggested Funding Structure</div>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:10,fontSize:13}}>
+                  {[
+                    {src:"Own funds (Phase 1+2 profits)",  amt:"₹3–4 Cr",  pct:"20%",  note:"Generated by Year 3",        color:"#52B788"},
+                    {src:"Bank project loan (75%)",        amt:"₹12–16 Cr",pct:"75%",  note:"SIDBI / SBI; 11% @ 8 yrs",  color:"#F4A261"},
+                    {src:"Bihar MSME subsidy",             amt:"₹50L–1 Cr",pct:"5%",   note:"Industrial Policy 2022",     color:"#81B29A"},
+                  ].map((f,i)=>(
+                    <div key={i} style={{background:"#251E12",border:`1px solid ${f.color}44`,borderTop:`2px solid ${f.color}`,borderRadius:5,padding:"10px 12px"}}>
+                      <div style={{fontSize:9,color:"#6A5A42",textTransform:"uppercase",letterSpacing:1,marginBottom:4}}>{f.pct} of project</div>
+                      <div style={{fontSize:16,fontWeight:700,color:f.color}}>{f.amt}</div>
+                      <div style={{fontSize:11,color:"#9A8A72",marginTop:3}}>{f.src}</div>
+                      <div style={{fontSize:10,color:"#6A5A42",marginTop:2}}>{f.note}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ── OPEX ── */}
+          {millTab==="opex" && (
+            <div style={{...S.card, border:"1px solid #C8753A", borderRadius:"0 6px 6px 6px"}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",marginBottom:18}}>
+                <span style={{...S.label, color:"#C8753A", fontSize:11, letterSpacing:3}}>Monthly Operating Costs — 300 TPM Running</span>
+                <span style={{fontSize:18,fontWeight:700,color:"#F4A261"}}>Total: {fmt(millOpexCalc.totalOpex)}/month</span>
+              </div>
+
+              {millOpexCalc.cats.map((cat,ci)=>{
+                const factor = millCapexMode==="min"?0:millCapexMode==="max"?1:0.5;
+                return (
+                  <div key={ci} style={{marginBottom:16}}>
+                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",
+                      background:cat.color+"22", border:`1px solid ${cat.color}44`,
+                      borderRadius:"6px 6px 0 0", padding:"9px 14px",
+                    }}>
+                      <span style={{fontWeight:700,color:"#F4E4C1",fontSize:13}}>{cat.category}</span>
+                      <span style={{fontWeight:700,color:cat.color,fontSize:15}}>{fmt(cat.computed)}/mo</span>
+                    </div>
+                    <div style={{border:`1px solid ${cat.color}33`,borderTop:"none",borderRadius:"0 0 6px 6px",overflow:"hidden"}}>
+                      {cat.items.filter(item=>item.min+item.max>0).map((item,ii,arr)=>{
+                        const val = item.min + (item.max - item.min) * factor;
+                        return (
+                          <div key={ii} style={{
+                            display:"grid", gridTemplateColumns:"1fr auto",
+                            gap:12, alignItems:"center",
+                            padding:"8px 14px", fontSize:13,
+                            background: ii%2===0?"#1A1810":"#1E1C12",
+                            borderBottom: ii<arr.length-1?"1px solid #2A2418":"none",
+                          }}>
+                            <div>
+                              <div style={{color:"#C8B89A"}}>{item.name}</div>
+                              {item.note && <div style={{fontSize:10,color:"#6A5A42",marginTop:2}}>{item.note}</div>}
+                            </div>
+                            <div style={{textAlign:"right"}}>
+                              <div style={{color:"#9A8A72",fontSize:10}}>₹{item.min}L–₹{item.max}L</div>
+                              <div style={{fontWeight:700,color:cat.color}}>{fmt(val)}/mo</div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Maintenance callout */}
+              <div style={{...S.subCard, borderLeft:"3px solid #E07A5F", marginTop:4}}>
+                <div style={{...S.label, color:"#E07A5F"}}>⚠ Biggest Maintenance Watch Points</div>
+                <div style={{fontSize:13,color:"#C8B89A",lineHeight:2}}>
+                  <div>• <strong style={{color:"#F4E4C1"}}>Fourdrinier wire</strong> — lasts ~6 months, costs ₹2–4L each replacement. Budget for 2× per year.</div>
+                  <div>• <strong style={{color:"#F4E4C1"}}>Press felts</strong> — replace every 3 months. Don't skip or paper quality drops immediately.</div>
+                  <div>• <strong style={{color:"#F4E4C1"}}>Boiler tubes</strong> — annual inspection mandatory by law (IBR). ₹1–2L per inspection + repairs.</div>
+                  <div>• <strong style={{color:"#F4E4C1"}}>Bearings & seals</strong> — keep 3-month spares stock on-site. Delays = production loss.</div>
+                  <div>• <strong style={{color:"#F4E4C1"}}>ETP chemicals</strong> — BSPCB will inspect. Keep effluent within norms or face shutdown.</div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ── REVENUE & PAYBACK ── */}
+          {millTab==="revenue" && (
+            <div style={{...S.card, border:"1px solid #C8753A", borderRadius:"0 6px 6px 6px"}}>
+              <div style={{...S.label, color:"#C8753A", fontSize:11, letterSpacing:3, marginBottom:18}}>Revenue Streams & Payback Analysis — 300 TPM Mill</div>
+
+              {/* 3 streams */}
+              <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:14,marginBottom:20}}>
+                {[
+                  {
+                    title:"Own Unit RM Saving",
+                    subtitle:"150 ton/month consumed internally",
+                    detail:"Kraft paper bought externally: ₹38–45K/ton. Own mill cost: ₹18–22K/ton. Saving: ₹20K+/ton.",
+                    monthly: "₹30–40L saved",
+                    annual:  "₹3.6–4.8 Cr",
+                    color:"#52B788",
+                    tag:"Cost Reduction",
+                  },
+                  {
+                    title:"Multi-Layer Sack Bag Sales",
+                    subtitle:"100 ton paper → sack bags for rice mills",
+                    detail:"15,000+ rice mills in Bihar. 100 ton/month capacity fully absorbed by Patna district alone. ₹25–35K/ton revenue.",
+                    monthly: "₹25–35L revenue",
+                    annual:  "₹3–4.2 Cr",
+                    color:"#F4A261",
+                    tag:"Cash Revenue",
+                  },
+                  {
+                    title:"Open Market Paper Sales",
+                    subtitle:"50 ton/month to other manufacturers",
+                    detail:"Sell kraft rolls to small box makers, traders, other packaging units. ₹38–45K/ton market rate.",
+                    monthly: "₹19–22L revenue",
+                    annual:  "₹2.3–2.7 Cr",
+                    color:"#81B29A",
+                    tag:"Cash Revenue",
+                  },
+                ].map((s,i)=>(
+                  <div key={i} style={{background:"#251E12",border:`1px solid ${s.color}44`,borderTop:`2px solid ${s.color}`,borderRadius:6,padding:"16px 14px"}}>
+                    <div style={{fontSize:9,color:s.color,textTransform:"uppercase",letterSpacing:2,marginBottom:6}}>{s.tag}</div>
+                    <div style={{fontWeight:700,color:"#F4E4C1",fontSize:14,marginBottom:4}}>{s.title}</div>
+                    <div style={{fontSize:11,color:"#9A8A72",marginBottom:8}}>{s.subtitle}</div>
+                    <div style={{fontSize:11,color:"#6A5A42",lineHeight:1.6,marginBottom:10}}>{s.detail}</div>
+                    <div style={{borderTop:"1px solid #3A3020",paddingTop:8}}>
+                      <div style={{fontSize:18,fontWeight:700,color:s.color}}>{s.monthly}</div>
+                      <div style={{fontSize:11,color:"#6A5A42"}}>{s.annual} / year</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* P&L summary */}
+              <div style={{...S.subCard, marginBottom:16}}>
+                <div style={{...S.label, color:"#C8753A"}}>Monthly P&L After Mill is Running</div>
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,fontSize:13}}>
+                  {[
+                    {label:"Cash revenue (sacks + open market)", value:"₹44–57L",  color:"#52B788"},
+                    {label:"RM cost saving (own paper use)",      value:"₹30–40L",  color:"#81B29A"},
+                    {label:"Total monthly benefit",               value:"₹74–97L",  color:"#F4E4C1"},
+                    {label:"Monthly opex (all costs)",            value:`${fmt(millOpexCalc.totalOpex)}/mo`, color:"#E07A5F"},
+                    {label:"Loan EMI (included in opex)",         value:"₹21L/mo",  color:"#9A8A72"},
+                    {label:"Net monthly profit (post EMI)",       value:"₹25–45L",  color:"#F4A261"},
+                  ].map((r,i)=>(
+                    <div key={i} style={{display:"flex",justifyContent:"space-between",alignItems:"center",
+                      padding:"8px 10px",background: i===5?"#2A1F0A":"transparent",
+                      border: i===5?"1px solid #C8753A":"none", borderRadius: i===5?5:0,
+                    }}>
+                      <span style={{color:"#9A8A72"}}>{r.label}</span>
+                      <span style={{fontWeight:700,color:r.color}}>{r.value}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Payback timeline */}
+              <div style={{...S.subCard, borderLeft:"3px solid #F4A261"}}>
+                <div style={{...S.label, color:"#F4A261"}}>Payback & Return Timeline</div>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10,fontSize:12}}>
+                  {[
+                    {label:"Your cash invested",    value:"₹3–4 Cr",   sub:"rest is bank loan",       color:"#C8753A"},
+                    {label:"Loan payback",          value:"8 years",    sub:"EMI ₹21L/month",         color:"#F4A261"},
+                    {label:"Post-EMI profit boost", value:"+₹21L/mo",  sub:"Year 8+ freed-up cash",   color:"#52B788"},
+                    {label:"Business valuation",    value:"₹66–84 Cr", sub:"Year 7 EBITDA × 6x",     color:"#81B29A"},
+                  ].map((p,i)=>(
+                    <div key={i} style={{background:"#251E12",border:`1px solid ${p.color}33`,borderRadius:5,padding:"12px 10px",textAlign:"center"}}>
+                      <div style={{fontSize:9,color:"#6A5A42",textTransform:"uppercase",letterSpacing:1,marginBottom:5}}>{p.label}</div>
+                      <div style={{fontSize:18,fontWeight:700,color:p.color}}>{p.value}</div>
+                      <div style={{fontSize:10,color:"#6A5A42",marginTop:3}}>{p.sub}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </>)}
+
+      </div>
+    </div>
+  );
+}
+
